@@ -5,7 +5,11 @@ import { redirect } from 'next/navigation';
 import bcrypt from 'bcryptjs';
 
 const COOKIE_NAME = 'mfm_session';
-const SECRET = process.env.SESSION_SECRET;
+const rawSecret = process.env.SESSION_SECRET;
+if (!rawSecret) {
+  throw new Error('Missing SESSION_SECRET environment variable');
+}
+const SECRET: string = rawSecret;
 
 export type SessionPayload = {
   userId: number;
