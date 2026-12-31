@@ -44,7 +44,7 @@ export default async function SettingsPage() {
           Settings
         </h2>
         <p className="text-sm text-slate-400">
-          Manage your profile, categories, accounts, and tags
+          Manage your profile, categories, accounts, tags, and data
         </p>
       </div>
 

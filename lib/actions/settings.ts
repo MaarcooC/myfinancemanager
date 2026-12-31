@@ -15,9 +15,14 @@ export type ActionResult = {
 
 // --- ACCOUNTS ---
 const accountSchema = z.object({
-  name: z.string().trim().min(1, 'Account name is required').max(50),
+  name: z.string().trim().min(1, 'Name is required').max(60),
   description: z.string().trim().max(120).optional(),
-  initialBalance: z.coerce.number().finite().default(0),
+  initialBalance: z.coerce.number().finite(),
+  initialBalanceDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format')
+    .optional()
+    .or(z.literal('')),
 });
 
 export async function createAccountAction(
@@ -29,6 +34,7 @@ export async function createAccountAction(
     name: formData.get('name'),
     description: formData.get('description') || undefined,
     initialBalance: formData.get('initialBalance') || 0,
+    initialBalanceDate: formData.get('initialBalanceDate') || undefined,
   });
 
   if (!parsed.success) {
@@ -43,6 +49,7 @@ export async function createAccountAction(
       name: parsed.data.name,
       description: parsed.data.description || null,
       initialBalance: initialBalanceCents,
+      initialBalanceDate: parsed.data.initialBalanceDate || null,
     })
     .run();
 

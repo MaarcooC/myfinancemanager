@@ -4,8 +4,14 @@ import { and, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { db } from '@/db';
-import { recurringTransactions, transactions } from '@/db/schema';
+import { recurringTransactions } from '@/db/schema';
 import { requireSession } from '@/lib/auth';
+import { advanceDate, dayOfMonth } from '@/lib/dates';
+import {
+  clampToday,
+  recordDuePayments,
+  recordOccurrence,
+} from '@/lib/recurring';
 import { ownsAccount, ownsCategory } from '@/lib/ownership';
 
 export type ActionResult = {
@@ -27,21 +33,6 @@ const subscriptionSchema = z.object({
   accountId: z.coerce.number().int().positive('Please select an account'),
   categoryId: z.string().optional(),
 });
-
-function advanceDate(
-  isoDate: string,
-  frequency: 'daily' | 'weekly' | 'monthly' | 'yearly'
-): string {
-  const [year, month, day] = isoDate.split('-').map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-
-  if (frequency === 'daily') date.setUTCDate(date.getUTCDate() + 1);
-  if (frequency === 'weekly') date.setUTCDate(date.getUTCDate() + 7);
-  if (frequency === 'monthly') date.setUTCMonth(date.getUTCMonth() + 1);
-  if (frequency === 'yearly') date.setUTCFullYear(date.getUTCFullYear() + 1);
-
-  return date.toISOString().split('T')[0];
-}
 
 export async function createSubscriptionAction(
   _prev: ActionResult | undefined,
@@ -99,6 +90,7 @@ export async function createSubscriptionAction(
       amount: amountCents,
       frequency,
       nextDueDate,
+      anchorDay: dayOfMonth(nextDueDate),
       isActive: true,
     })
     .run();
@@ -109,18 +101,31 @@ export async function createSubscriptionAction(
 
 export async function toggleSubscriptionActiveAction(
   id: number,
-  isActive: boolean
+  isActive: boolean,
+  today: string
 ) {
   const session = await requireSession();
+  const owned = and(
+    eq(recurringTransactions.id, id),
+    eq(recurringTransactions.userId, session.userId)
+  );
+  const sub = db.select().from(recurringTransactions).where(owned).get();
+  if (!sub) return;
+
+  // Resuming skips the dates that fell during the pause, so they are not
+  // recorded as if they had been paid
+  let { nextDueDate } = sub;
+  const anchorDay = sub.anchorDay ?? dayOfMonth(nextDueDate);
+  if (!isActive) {
+    const limit = clampToday(today);
+    while (nextDueDate < limit) {
+      nextDueDate = advanceDate(nextDueDate, sub.frequency, anchorDay);
+    }
+  }
 
   db.update(recurringTransactions)
-    .set({ isActive: !isActive })
-    .where(
-      and(
-        eq(recurringTransactions.id, id),
-        eq(recurringTransactions.userId, session.userId)
-      )
-    )
+    .set({ isActive: !isActive, nextDueDate, anchorDay })
+    .where(owned)
     .run();
 
   revalidatePath('/subscriptions');
@@ -157,36 +162,17 @@ export async function recordSubscriptionPaymentAction(id: number) {
 
   if (!sub) return;
 
-  // Insert the real transaction for the current due date (ignoring duplicates if already recorded for that date)
-  try {
-    db.insert(transactions)
-      .values({
-        userId: session.userId,
-        accountId: sub.accountId,
-        categoryId: sub.categoryId,
-        recurringId: sub.id,
-        date: sub.nextDueDate,
-        description: sub.description,
-        amount: sub.amount,
-      })
-      .run();
-  } catch {
-    // Already recorded for this recurring_id + date
-  }
-
-  const nextDate = advanceDate(sub.nextDueDate, sub.frequency);
-
-  db.update(recurringTransactions)
-    .set({ nextDueDate: nextDate })
-    .where(
-      and(
-        eq(recurringTransactions.id, id),
-        eq(recurringTransactions.userId, session.userId)
-      )
-    )
-    .run();
+  recordOccurrence(sub);
 
   revalidatePath('/subscriptions');
   revalidatePath('/transactions');
   revalidatePath('/');
+}
+
+// Called when the app is opened, with the browser's local date
+export async function recordDuePaymentsAction(today: string): Promise<number> {
+  const session = await requireSession();
+  const recorded = recordDuePayments(session.userId, clampToday(today));
+  if (recorded > 0) revalidatePath('/', 'layout');
+  return recorded;
 }

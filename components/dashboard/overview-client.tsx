@@ -46,6 +46,7 @@ export type OverviewTransaction = {
   topCategoryName: string;
   categoryName: string;
   tags: { id: number; name: string }[];
+  transfer: { fromName: string; toName: string } | null;
 };
 
 export type OverviewAccount = {
@@ -199,6 +200,7 @@ export function OverviewClient({
     let income = 0;
     let expenses = 0;
     for (const tx of filteredTx) {
+      if (tx.transfer) continue;
       if (tx.amount >= 0) income += tx.amount;
       else expenses += Math.abs(tx.amount);
     }
@@ -232,7 +234,7 @@ export function OverviewClient({
 
     for (const tx of filteredTx) {
       const monthIdx = Number(tx.date.slice(5, 7)) - 1;
-      if (monthIdx < 0 || monthIdx > 11) continue;
+      if (tx.transfer || monthIdx < 0 || monthIdx > 11) continue;
       if (tx.amount >= 0) {
         buckets[monthIdx].Income += tx.amount / 100;
       } else {
@@ -255,7 +257,7 @@ export function OverviewClient({
   const categoryData = useMemo(() => {
     const totals = new Map<string, number>();
     for (const tx of filteredTx) {
-      if (tx.amount >= 0) continue;
+      if (tx.transfer || tx.amount >= 0) continue;
       const key = isSubcategoryView ? tx.categoryName : tx.topCategoryName;
       const prev = totals.get(key) ?? 0;
       totals.set(key, prev + Math.abs(tx.amount));
@@ -275,7 +277,10 @@ export function OverviewClient({
     [categoryData]
     );
 
-  const recentTx = filteredTx.slice(0, 5);
+  // With no account selected, show each transfer once (the outgoing side)
+  const recentTx = filteredTx
+    .filter((tx) => !tx.transfer || selectedAccount !== 'all' || tx.amount < 0)
+    .slice(0, 5);
   const activeAccounts = accounts.filter((a) => !a.isArchived);
 
   return (
@@ -660,7 +665,7 @@ export function OverviewClient({
               Account Balances
             </CardTitle>
             <CardDescription className="text-slate-400">
-              Initial balance + all transactions
+              Initial balance + transactions from its reference date
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-2.5">
@@ -735,15 +740,24 @@ export function OverviewClient({
                         ))}
                       </div>
                       <div className="text-xs text-slate-500">
-                        {tx.date} • {tx.accountName} • {tx.categoryName}
+                        {tx.date} •{' '}
+                        {tx.transfer
+                          ? `${tx.transfer.fromName} → ${tx.transfer.toName}`
+                          : `${tx.accountName} • ${tx.categoryName}`}
                       </div>
                     </div>
                     <span
                       className={`font-semibold ${
-                        tx.amount < 0 ? 'text-rose-400' : 'text-emerald-400'
+                        tx.transfer && selectedAccount === 'all'
+                          ? 'text-slate-300'
+                          : tx.amount < 0
+                            ? 'text-rose-400'
+                            : 'text-emerald-400'
                       }`}
                     >
-                      {formatCurrency(tx.amount, true)}
+                      {tx.transfer && selectedAccount === 'all'
+                        ? formatCurrency(Math.abs(tx.amount))
+                        : formatCurrency(tx.amount, true)}
                     </span>
                   </div>
                 ))}

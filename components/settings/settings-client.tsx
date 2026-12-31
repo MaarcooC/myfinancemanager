@@ -16,6 +16,8 @@ import {
   X,
   User,
   Upload,
+  Database,
+  Download,
 } from 'lucide-react';
 import type { Account, Category, Tag } from '@/db/schema';
 import {
@@ -30,6 +32,7 @@ import {
   updateProfileAction,
   toggleArchiveCategoryAction,
 } from '@/lib/actions/settings';
+import { localToday } from '@/lib/dates';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -51,7 +54,7 @@ type Props = {
   };
 };
 
-type Tab = 'profile' | 'categories' | 'accounts' | 'tags';
+type Tab = 'profile' | 'categories' | 'accounts' | 'tags' | 'data';
 
 type EditingItem = { type: 'category' | 'account' | 'tag'; id: number } | null;
 
@@ -168,6 +171,7 @@ export function SettingsClient({
     { id: 'accounts', label: 'Accounts', icon: Landmark },
     { id: 'tags', label: 'Tags', icon: TagIcon },
     { id: 'profile', label: 'Profile', icon: User },
+    { id: 'data', label: 'Data', icon: Database },
   ];
 
   return (
@@ -204,6 +208,46 @@ export function SettingsClient({
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{editError}</span>
         </div>
+      )}
+
+      {/* --- DATA TAB --- */}
+      {activeTab === 'data' && (
+        <Card className="max-w-xl border-slate-800 bg-slate-900/70">
+          <CardHeader>
+            <CardTitle className="text-lg text-slate-100">
+              Export and Backup
+            </CardTitle>
+            <CardDescription className="text-slate-400">
+              Keep a copy of your data outside the app
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            {[
+              {
+                href: '/api/export/csv',
+                label: 'Export CSV',
+                help: 'All your transactions, for Excel or other spreadsheets.',
+              },
+              {
+                href: '/api/export/backup',
+                label: 'Download backup',
+                help: 'A database with all your data. See the README to restore it. The file is not encrypted, so store it somewhere safe.',
+              },
+            ].map(({ href, label, help }) => (
+              <div key={href} className="space-y-2">
+                <a
+                  href={href}
+                  download
+                  className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500"
+                >
+                  <Download className="h-4 w-4" />
+                  {label}
+                </a>
+                <p className="text-xs text-slate-500">{help}</p>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
       )}
 
       {/* --- PROFILE TAB --- */}
@@ -674,6 +718,23 @@ export function SettingsClient({
                     defaultValue="0.00"
                     className="border-slate-700 bg-slate-950/60 text-slate-100"
                   />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="acc-balance-date" className="text-slate-300">
+                    Balance Reference Date{' '}
+                    <span className="text-xs font-normal text-slate-500">(optional)</span>
+                  </Label>
+                  <Input
+                    id="acc-balance-date"
+                    name="initialBalanceDate"
+                    type="date"
+                    defaultValue={localToday()}
+                    className="border-slate-700 bg-slate-950/60 text-slate-100"
+                  />
+                  <p className="text-[11px] text-slate-500">
+                    Only transactions on or after this date affect the account balance. Older ones still show up in charts.
+                  </p>
                 </div>
 
                 <Button

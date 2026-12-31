@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     initial_balance INTEGER NOT NULL DEFAULT 0, -- in cents
     is_archived INTEGER NOT NULL DEFAULT 0 CHECK (is_archived IN (0, 1)),
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    initial_balance_date TEXT, -- balance counts transactions from this day
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
@@ -59,6 +60,7 @@ CREATE TABLE IF NOT EXISTS recurring_transactions (
     amount INTEGER NOT NULL, -- in cents (negative for expense, positive for income)
     frequency TEXT NOT NULL CHECK (frequency IN ('daily', 'weekly', 'monthly', 'yearly')),
     next_due_date TEXT NOT NULL, -- 'YYYY-MM-DD'
+    anchor_day INTEGER, -- day of month the rule repeats on
     is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
@@ -73,6 +75,7 @@ CREATE TABLE IF NOT EXISTS transactions (
     account_id INTEGER NOT NULL,
     category_id INTEGER,
     recurring_id INTEGER, -- NULL for manual transactions
+    transfer_id TEXT, -- shared by the two sides of a transfer
     date TEXT NOT NULL, -- 'YYYY-MM-DD'
     description TEXT NOT NULL,
     amount INTEGER NOT NULL, -- in cents (negative for expense, positive for income)
@@ -97,6 +100,7 @@ CREATE INDEX IF NOT EXISTS idx_transactions_user_date ON transactions(user_id, d
 CREATE INDEX IF NOT EXISTS idx_transactions_account ON transactions(account_id);
 CREATE INDEX IF NOT EXISTS idx_transactions_category ON transactions(category_id);
 CREATE INDEX IF NOT EXISTS idx_transactions_recurring ON transactions(recurring_id);
+CREATE INDEX IF NOT EXISTS idx_transactions_transfer ON transactions(transfer_id);
 -- Prevent duplicate auto-generated transactions for the same recurring rule and date
 CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_recurring_unique
     ON transactions(recurring_id, date)

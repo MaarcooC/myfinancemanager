@@ -43,6 +43,7 @@ export const accounts = sqliteTable(
     createdAt: text('created_at')
       .notNull()
       .default(sql`(datetime('now'))`),
+    initialBalanceDate: text('initial_balance_date'),
   },
   (table) => [
     index('idx_accounts_user').on(table.userId),
@@ -119,6 +120,7 @@ export const recurringTransactions = sqliteTable(
       enum: ['daily', 'weekly', 'monthly', 'yearly'],
     }).notNull(),
     nextDueDate: text('next_due_date').notNull(), // 'YYYY-MM-DD'
+    anchorDay: integer('anchor_day'), // day of month the rule repeats on
     isActive: integer('is_active', { mode: 'boolean' })
       .notNull()
       .default(true),
@@ -158,6 +160,7 @@ export const transactions = sqliteTable(
       () => recurringTransactions.id,
       { onDelete: 'set null' }
     ), // NULL for manual transactions
+    transferId: text('transfer_id'), // shared by the two sides of a transfer
     date: text('date').notNull(), // 'YYYY-MM-DD'
     description: text('description').notNull(),
     amount: integer('amount').notNull(), // in cents (negative for expense, positive for income)
@@ -170,6 +173,7 @@ export const transactions = sqliteTable(
     index('idx_transactions_account').on(table.accountId),
     index('idx_transactions_category').on(table.categoryId),
     index('idx_transactions_recurring').on(table.recurringId),
+    index('idx_transactions_transfer').on(table.transferId),
     // Prevent duplicate auto-generated transactions for the same recurring rule and date
     uniqueIndex('idx_transactions_recurring_unique')
       .on(table.recurringId, table.date)

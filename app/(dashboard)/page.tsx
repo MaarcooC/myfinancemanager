@@ -8,6 +8,7 @@ import {
   transactionTags,
 } from '@/db/schema';
 import { requireSession } from '@/lib/auth';
+import { transferSides } from '@/lib/transfers';
 import {
   OverviewClient,
   type OverviewAccount,
@@ -72,11 +73,20 @@ export default async function DashboardPage() {
   }
 
   // Calculate current balance per account (initial + sum of all transactions)
+  const accountById = new Map(userAccounts.map((a) => [a.id, a]));
+
+  // Calculate current balance per account (initial + transactions on/after initialBalanceDate)
   const txSumByAccount = new Map<number, number>();
   for (const tx of rawTransactions) {
+    const acc = accountById.get(tx.accountId);
+    if (acc?.initialBalanceDate && tx.date < acc.initialBalanceDate) {
+      continue;
+    }
     const prev = txSumByAccount.get(tx.accountId) ?? 0;
     txSumByAccount.set(tx.accountId, prev + tx.amount);
   }
+
+  const transfers = transferSides(rawTransactions, accountMap);
 
   const overviewAccounts: OverviewAccount[] = userAccounts.map((acc) => ({
     id: acc.id,
@@ -116,6 +126,9 @@ export default async function DashboardPage() {
         topCategoryName: parentCat?.name ?? cat?.name ?? 'Uncategorized',
         categoryName: cat?.name ?? 'Uncategorized',
         tags: txTagsMap.get(tx.id) ?? [],
+        transfer: tx.transferId
+          ? (transfers.get(tx.transferId) ?? null)
+          : null,
       };
     }
   );

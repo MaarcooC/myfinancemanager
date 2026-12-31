@@ -20,9 +20,9 @@ The data shown is fictional.
 
 - **Accounts:** register and log in with email and password. Each user sees their own data.
 - **Overview:** yearly income, expenses, difference and total balance, monthly cash flow chart, expenses by category or subcategory, account balances and recent transactions. Filter by year, account, category and tag.
-- **Transactions:** add and delete income and expenses, assign categories and tags, search and filter.
-- **Subscriptions:** daily, weekly, monthly or yearly rules, with estimated costs. Rules can be paused or deleted.
-- **Settings:** manage categories and subcategories, accounts, tags, username and avatar.
+- **Transactions:** add, edit and delete income and expenses, move money between accounts, assign categories and tags, search and filter.
+- **Subscriptions:** daily, weekly, monthly or yearly rules, with estimated costs. Due payments are recorded when you open the app. Rules can be paused or deleted.
+- **Settings:** manage categories and subcategories, accounts, tags, username and avatar, export to CSV and download a backup.
 
 ## Tech stack
 
@@ -74,7 +74,7 @@ Session cookies are marked `secure` in production, so serve the app over HTTPS. 
 
 1. In **Settings**, create your accounts with their initial balance, then your categories and tags.
 2. In **Transactions**, record income and expenses.
-3. In **Subscriptions**, add recurring payments. They are **not** recorded automatically: click the checkmark when a payment is due. This creates the transaction and moves the due date forward.
+3. In **Subscriptions**, add recurring payments. Payments that are due (including missed ones) are recorded when you open the app; the checkmark records one early. Resuming a paused rule skips the dates that fell during the pause. Monthly rules keep their day: 31 January, 28 February, 31 March.
 4. In **Overview**, check your balances and spending.
 
 ## How it works
@@ -96,7 +96,17 @@ data/         schema.sql and the local database
 
 ## Backup
 
-Stop the app, then copy `data/finance.db` together with any `finance.db-wal` and `finance.db-shm` files.
+**Settings → Data** downloads a CSV of your transactions, or a backup: a SQLite database with your data only (not other users').
+
+To restore a backup, stop the app, delete `data/finance.db-wal` and `data/finance.db-shm` if present, then copy the backup over `data/finance.db`. This replaces the whole database, including any other user's data.
+
+To back up every user at once, stop the app and copy `data/finance.db` together with its `-wal` and `-shm` files.
+
+While `npm run dev` is running, do not open `data/finance.db` with other tools: the development compiler can release SQLite's file locks, and later changes may be lost. For daily use prefer `npm run build` and `npm start`.
+
+## Upgrading
+
+A database from an earlier version is upgraded on start. A copy of it as it was is saved first as `data/finance-before-upgrade-*.db`.
 
 ## License
 

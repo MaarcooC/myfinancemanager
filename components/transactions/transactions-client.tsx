@@ -1,23 +1,22 @@
 'use client';
 
-import { useActionState, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
-  Plus,
+  Pencil,
   Trash2,
   Search,
-  AlertCircle,
-  ArrowDownRight,
-  ArrowUpRight,
   Filter,
 } from 'lucide-react';
 import type { Account, Category, Tag } from '@/db/schema';
+import { deleteTransactionAction } from '@/lib/actions/transactions';
+import { TransactionForm } from '@/components/transactions/transaction-form';
 import {
-  createTransactionAction,
-  deleteTransactionAction,
-} from '@/lib/actions/transactions';
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
   Card,
   CardContent,
@@ -37,7 +36,16 @@ export type TransactionRow = {
   categoryName: string | null;
   parentCategoryName: string | null;
   tags: { id: number; name: string }[];
+  transfer: {
+    id: string;
+    fromAccountId: number;
+    toAccountId: number;
+    fromName: string;
+    toName: string;
+  } | null;
 };
+
+type FilterType = 'all' | 'expense' | 'income' | 'transfer';
 
 type Props = {
   transactions: TransactionRow[];
@@ -60,42 +68,18 @@ export function TransactionsClient({
   categories,
   tags,
 }: Props) {
-  const [state, action, isPending] = useActionState(
-    createTransactionAction,
-    undefined
-  );
-
-  const [txType, setTxType] = useState<'expense' | 'income'>('expense');
-  const [selectedTags, setSelectedTags] = useState<number[]>([]);
+  const [editing, setEditing] = useState<TransactionRow | null>(null);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [filterAccount, setFilterAccount] = useState('all');
-  const [filterType, setFilterType] = useState<'all' | 'expense' | 'income'>(
-    'all'
-  );
+  const [filterType, setFilterType] = useState<FilterType>('all');
   const [filterTag, setFilterTag] = useState('all');
-
-  const today = new Date().toISOString().split('T')[0];
-
-  const activeAccounts = accounts.filter((a) => !a.isArchived);
-  const activeCategories = categories.filter(
-    (c) => !c.isArchived && c.type === txType
-  );
-  const parentCategories = activeCategories.filter((c) => c.parentId === null);
-  const getChildren = (parentId: number) =>
-    activeCategories.filter((c) => c.parentId === parentId);
-
-  const toggleTag = (tagId: number) => {
-    setSelectedTags((prev) =>
-      prev.includes(tagId)
-        ? prev.filter((id) => id !== tagId)
-        : [...prev, tagId]
-    );
-  };
 
   const filteredTransactions = useMemo(() => {
     return transactions.filter((tx) => {
+      // With no account selected, show each transfer once (the outgoing side)
+      if (tx.transfer && filterAccount === 'all' && tx.amount > 0) return false;
       if (
         searchQuery &&
         !tx.description.toLowerCase().includes(searchQuery.toLowerCase()) &&
@@ -108,8 +92,13 @@ export function TransactionsClient({
       if (filterAccount !== 'all' && tx.accountId !== Number(filterAccount)) {
         return false;
       }
-      if (filterType === 'expense' && tx.amount >= 0) return false;
-      if (filterType === 'income' && tx.amount < 0) return false;
+      if (filterType === 'transfer' && !tx.transfer) return false;
+      if (filterType === 'expense' && (tx.transfer || tx.amount >= 0)) {
+        return false;
+      }
+      if (filterType === 'income' && (tx.transfer || tx.amount < 0)) {
+        return false;
+      }
       if (
         filterTag !== 'all' &&
         !tx.tags.some((t) => t.id === Number(filterTag))
@@ -129,187 +118,15 @@ export function TransactionsClient({
             Add Transaction
           </CardTitle>
           <CardDescription className="text-slate-400">
-            Record a new income or expense
+            Record an income, expense or transfer
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form action={action} className="space-y-4">
-            {state?.error && (
-              <div className="flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">
-                <AlertCircle className="h-4 w-4 shrink-0" />
-                <span>{state.error}</span>
-              </div>
-            )}
-
-            {/* Type Toggle */}
-            <input type="hidden" name="type" value={txType} />
-            <div className="grid grid-cols-2 gap-1 rounded-lg border border-slate-800 bg-slate-950/60 p-1">
-              <button
-                type="button"
-                onClick={() => setTxType('expense')}
-                className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 text-sm font-medium transition-colors ${
-                  txType === 'expense'
-                    ? 'bg-rose-500/20 text-rose-400 ring-1 ring-rose-500/30'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <ArrowDownRight className="h-4 w-4" />
-                Expense
-              </button>
-              <button
-                type="button"
-                onClick={() => setTxType('income')}
-                className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 text-sm font-medium transition-colors ${
-                  txType === 'income'
-                    ? 'bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-500/30'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <ArrowUpRight className="h-4 w-4" />
-                Income
-              </button>
-            </div>
-
-            {/* Amount & Date */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-2">
-                <Label htmlFor="tx-amount" className="text-slate-300">
-                  Amount (€)
-                </Label>
-                <Input
-                  id="tx-amount"
-                  name="amount"
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  placeholder="0.00"
-                  required
-                  className="border-slate-700 bg-slate-950/60 text-slate-100 placeholder:text-slate-500"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="tx-date" className="text-slate-300">
-                  Date
-                </Label>
-                <Input
-                  id="tx-date"
-                  name="date"
-                  type="date"
-                  defaultValue={today}
-                  required
-                  className="border-slate-700 bg-slate-950/60 text-slate-100"
-                />
-              </div>
-            </div>
-
-            {/* Description */}
-            <div className="space-y-2">
-              <Label htmlFor="tx-desc" className="text-slate-300">
-                Description
-              </Label>
-              <Input
-                id="tx-desc"
-                name="description"
-                placeholder="e.g. Ryanair flight, Dinner, Salary"
-                required
-                className="border-slate-700 bg-slate-950/60 text-slate-100 placeholder:text-slate-500"
-              />
-            </div>
-
-            {/* Account */}
-            <div className="space-y-2">
-              <Label htmlFor="tx-account" className="text-slate-300">
-                Account
-              </Label>
-              <select
-                id="tx-account"
-                name="accountId"
-                required
-                defaultValue={activeAccounts[0]?.id ?? ''}
-                className="flex h-9 w-full rounded-md border border-slate-700 bg-slate-950/60 px-3 py-1 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                {activeAccounts.length === 0 ? (
-                  <option value="">No accounts (add in Settings)</option>
-                ) : (
-                  activeAccounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.name}
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
-
-            {/* Category (hierarchical) */}
-            <div className="space-y-2">
-              <Label htmlFor="tx-category" className="text-slate-300">
-                Category
-              </Label>
-              <select
-                id="tx-category"
-                name="categoryId"
-                defaultValue="none"
-                className="flex h-9 w-full rounded-md border border-slate-700 bg-slate-950/60 px-3 py-1 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="none">Uncategorized</option>
-                {parentCategories.map((parent) => {
-                  const children = getChildren(parent.id);
-                  return (
-                    <optgroup key={parent.id} label={parent.name}>
-                      <option value={parent.id}>{parent.name}</option>
-                      {children.map((child) => (
-                        <option key={child.id} value={child.id}>
-                          ↳ {child.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  );
-                })}
-              </select>
-            </div>
-
-            {/* Tags Multi-Select */}
-            {tags.length > 0 && (
-              <div className="space-y-2">
-                <Label className="text-slate-300">Tags (optional)</Label>
-                <div className="flex flex-wrap gap-1.5">
-                  {tags.map((tag) => {
-                    const isSelected = selectedTags.includes(tag.id);
-                    return (
-                      <label
-                        key={tag.id}
-                        className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
-                          isSelected
-                            ? 'border-blue-500 bg-blue-600/20 text-blue-300'
-                            : 'border-slate-700 bg-slate-950/60 text-slate-400 hover:border-slate-600 hover:text-slate-200'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          name="tagIds"
-                          value={tag.id}
-                          checked={isSelected}
-                          onChange={() => toggleTag(tag.id)}
-                          className="sr-only"
-                        />
-                        #{tag.name}
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            <Button
-              type="submit"
-              disabled={isPending || activeAccounts.length === 0}
-              className="w-full bg-blue-600 text-white hover:bg-blue-500"
-            >
-              <Plus className="mr-2 h-4 w-4" />
-              {isPending ? 'Saving...' : 'Save Transaction'}
-            </Button>
-          </form>
+          <TransactionForm
+            accounts={accounts}
+            categories={categories}
+            tags={tags}
+          />
         </CardContent>
       </Card>
 
@@ -341,13 +158,14 @@ export function TransactionsClient({
             <select
               value={filterType}
               onChange={(e) =>
-                setFilterType(e.target.value as 'all' | 'expense' | 'income')
+                setFilterType(e.target.value as FilterType)
               }
               className="flex h-9 w-full rounded-md border border-slate-700 bg-slate-950/60 px-3 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <option value="all">All types</option>
               <option value="expense">Expenses only</option>
               <option value="income">Income only</option>
+              <option value="transfer">Transfers only</option>
             </select>
 
             <select
@@ -397,7 +215,7 @@ export function TransactionsClient({
                     <th className="pb-3 pr-4 font-medium">Category</th>
                     <th className="pb-3 pr-4 font-medium">Account</th>
                     <th className="pb-3 pr-4 text-right font-medium">Amount</th>
-                    <th className="pb-3 w-10"></th>
+                    <th className="pb-3 w-20"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
@@ -441,16 +259,33 @@ export function TransactionsClient({
                         )}
                       </td>
                       <td className="whitespace-nowrap py-3 pr-4 text-slate-400">
-                        {tx.accountName}
+                        {tx.transfer
+                          ? `${tx.transfer.fromName} → ${tx.transfer.toName}`
+                          : tx.accountName}
                       </td>
                       <td
                         className={`whitespace-nowrap py-3 pr-4 text-right font-semibold ${
-                          tx.amount < 0 ? 'text-rose-400' : 'text-emerald-400'
+                          tx.transfer && filterAccount === 'all'
+                            ? 'text-slate-300'
+                            : tx.amount < 0
+                              ? 'text-rose-400'
+                              : 'text-emerald-400'
                         }`}
                       >
-                        {formatCurrency(tx.amount)}
+                        {tx.transfer && filterAccount === 'all'
+                          ? formatCurrency(Math.abs(tx.amount)).slice(2)
+                          : formatCurrency(tx.amount)}
                       </td>
-                      <td className="py-3 text-right">
+                      <td className="whitespace-nowrap py-3 text-right">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title="Edit transaction"
+                          onClick={() => setEditing(tx)}
+                          className="h-8 w-8 text-slate-500 hover:bg-blue-500/10 hover:text-blue-400"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
                         <Button
                           variant="ghost"
                           size="icon"
@@ -469,6 +304,29 @@ export function TransactionsClient({
           )}
         </CardContent>
       </Card>
+
+      <Dialog
+        open={editing !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditing(null);
+        }}
+      >
+        <DialogContent className="dark max-h-[90vh] overflow-y-auto border border-slate-800 bg-slate-900 text-slate-100 sm:max-w-md">
+          <DialogTitle>
+            Edit {editing?.transfer ? 'transfer' : 'transaction'}
+          </DialogTitle>
+          {editing && (
+            <TransactionForm
+              key={editing.id}
+              accounts={accounts}
+              categories={categories}
+              tags={tags}
+              initial={editing}
+              onSaved={() => setEditing(null)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

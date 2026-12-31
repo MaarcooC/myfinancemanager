@@ -20,6 +20,7 @@ import {
   recordSubscriptionPaymentAction,
   toggleSubscriptionActiveAction,
 } from '@/lib/actions/subscriptions';
+import { localToday } from '@/lib/dates';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -88,7 +89,7 @@ export function SubscriptionsClient({
   );
   const [txType, setTxType] = useState<'expense' | 'income'>('expense');
 
-  const today = new Date().toISOString().split('T')[0];
+  const today = localToday();
 
   const activeAccounts = accounts.filter((a) => !a.isArchived);
   const activeCategories = categories.filter(
@@ -353,7 +354,7 @@ export function SubscriptionsClient({
               Your Subscriptions
             </CardTitle>
             <CardDescription className="text-slate-400">
-              Click the checkmark to record a due payment into Transactions and advance the next date
+              Due payments are recorded automatically when you open the app. Use the checkmark to record one early
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -443,7 +444,11 @@ export function SubscriptionsClient({
                           size="icon"
                           title={sub.isActive ? 'Pause' : 'Resume'}
                           onClick={() =>
-                            toggleSubscriptionActiveAction(sub.id, sub.isActive)
+                            toggleSubscriptionActiveAction(
+                              sub.id,
+                              sub.isActive,
+                              today
+                            )
                           }
                           className="h-8 w-8 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
                         >

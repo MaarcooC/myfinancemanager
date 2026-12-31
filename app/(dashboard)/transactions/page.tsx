@@ -8,6 +8,7 @@ import {
   transactionTags,
 } from '@/db/schema';
 import { requireSession } from '@/lib/auth';
+import { transferSides } from '@/lib/transfers';
 import {
   TransactionsClient,
   type TransactionRow,
@@ -69,6 +70,8 @@ export default async function TransactionsPage() {
     }
   }
 
+  const transfers = transferSides(rawTransactions, accountMap);
+
   const rows: TransactionRow[] = rawTransactions.map((tx) => {
     const cat = tx.categoryId ? categoryMap.get(tx.categoryId) : undefined;
     const parentCat =
@@ -85,6 +88,7 @@ export default async function TransactionsPage() {
       categoryName: cat?.name ?? null,
       parentCategoryName: parentCat?.name ?? null,
       tags: txTagsMap.get(tx.id) ?? [],
+      transfer: tx.transferId ? (transfers.get(tx.transferId) ?? null) : null,
     };
   });
 
