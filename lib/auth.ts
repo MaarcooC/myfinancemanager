@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import bcrypt from 'bcryptjs';
 
 const COOKIE_NAME = 'mfm_session';
-const SECRET = process.env.SESSION_SECRET || 'dev-only-change-this-secret-key';
+const SECRET = process.env.SESSION_SECRET;
 
 export type SessionPayload = {
   userId: number;
